@@ -1,0 +1,10 @@
+google-genai
+loguru
+moviepy
+python-dotenv
+google-api-core
+openai
+streamlit
+watchdog
+plotly
+

@@ -114,9 +114,8 @@ class Voiceover:
                 except Exception as e:
                     error_str = str(e)
                     if "429" in error_str or "RESOURCE_EXHAUSTED" in error_str:
-                        wait_time = 60 # Default wait time
+                        wait_time = 5 * (2 ** retry_count) # Exponential backoff: 5, 10, 20
                         logger.warning(f"触发速率限制 (429)，暂停 {wait_time} 秒后重试... ({retry_count+1}/{max_retries})")
-                        # Try to parse retry time from error message if possible, but 60s is safe
                         await asyncio.sleep(wait_time) 
                         retry_count += 1
                     else:

@@ -3,13 +3,20 @@ from openai import OpenAI
 from loguru import logger
 
 class Transcoder:
-    def __init__(self):
-        # 确保已在 config.py 或 .env 设置 AI_BASE_URL 和 AI_API_KEY
+    def __init__(self, api_key=None, base_url=None, model=None):
+        # 优先使用传入的参数，否则使用环境变量
+        self.api_key = api_key or os.getenv("AI_API_KEY")
+        self.base_url = base_url or os.getenv("AI_BASE_URL")
+        self.model = model or os.getenv("AI_MODEL", "llama3")
+        
+        if not self.api_key:
+             # Fallback or handled later
+             pass
+
         self.client = OpenAI(
-            base_url=os.getenv("AI_BASE_URL"),
-            api_key=os.getenv("AI_API_KEY")
+            base_url=self.base_url,
+            api_key=self.api_key or "placeholder"
         )
-        self.model = os.getenv("AI_MODEL", "llama3")
 
     def transcode(self, title: str, content: str, style="tech_blogger") -> str:
         """

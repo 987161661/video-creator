@@ -1,0 +1,12 @@
+[server]
+headless = true
+port = 8501
+
+[theme]
+base = "dark"
+primaryColor = "#FF4B4B"
+
+[client]
+showErrorDetails = false
+# We remove toolbarMode="minimal" to avoid the empty menu issue,
+# but we will hide the native header via CSS in client.py to fully control the UI language.
