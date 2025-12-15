@@ -1,22 +1,43 @@
 import os
 import re
-from edge_tts import Communicate
+import wave
+import time
+import asyncio
+from google import genai
+from google.genai import types
+from google.api_core import exceptions
 from moviepy import *
 from loguru import logger
 
 class Voiceover:
     def __init__(self):
-        # 不同的配音角色
+        # Initialize Gemini Client
+        self.api_key = os.getenv("GEMINI_API_KEY")
+        if self.api_key:
+            self.client = genai.Client(api_key=self.api_key)
+        else:
+            self.client = None
+            logger.warning("GEMINI_API_KEY not found. Voiceover may fail if not using mocks.")
+
+        # Voice mapping: Maps style to Gemini Voice Names
+        # Available Gemini voices: Puck, Charon, Kore, Fenrir, Aoede
         self.voices = {
-            "xiaohongshu": "zh-CN-XiaoxiaoNeural", # 活泼女声
-            "tech_blogger": "zh-CN-YunxiNeural"    # 稳重男声
+            "xiaohongshu": "Kore",  # Female, Cheerful? Kore is usually female.
+            "tech_blogger": "Fenrir" # Male, Deep? Fenrir is usually male.
         }
+
+    def save_wave_file(self, filename, pcm, channels=1, rate=24000, sample_width=2):
+       with wave.open(filename, "wb") as wf:
+          wf.setnchannels(channels)
+          wf.setsampwidth(sample_width)
+          wf.setframerate(rate)
+          wf.writeframes(pcm)
 
     async def generate_audio_with_subtitles(self, text: str, style: str, output_path: str):
         """
-        生成语音文件，并返回字幕信息
+        Generate audio using Gemini TTS and return subtitles.
         """
-        voice = self.voices.get(style, "zh-CN-XiaoxiaoNeural")
+        voice_name = self.voices.get(style, "Kore")
         
         # 简单分句 (支持逗号分割长句)
         # 先按大标点分割
@@ -53,15 +74,59 @@ class Voiceover:
                 continue
             
             # 生成单句音频
-            temp_file = f"temp_voice_{i}.mp3"
-            try:
-                logger.info(f"正在生成语音片段 {i}: {sentence[:20]}...")
-                communicate = Communicate(sentence, voice)
-                await communicate.save(temp_file)
-            except Exception as e:
-                logger.error(f"语音生成失败 (片段 {i}): {e}")
-                continue
+            temp_file = f"temp_voice_{i}.wav" # Gemini output is typically PCM/WAV friendly
             
+            max_retries = 3
+            retry_count = 0
+            success = False
+
+            while retry_count < max_retries and not success:
+                try:
+                    logger.info(f"正在生成语音片段 {i} (Gemini): {sentence[:20]}...")
+                    
+                    if not self.client:
+                        raise Exception("Gemini Client not initialized")
+
+                    # Gemini TTS Call
+                    response = self.client.models.generate_content(
+                        model="gemini-2.5-flash-preview-tts", # As per docs
+                        contents=sentence,
+                        config=types.GenerateContentConfig(
+                            response_modalities=["AUDIO"],
+                            speech_config=types.SpeechConfig(
+                                voice_config=types.VoiceConfig(
+                                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                        voice_name=voice_name,
+                                    )
+                                )
+                            ),
+                        )
+                    )
+                    
+                    # Check for audio data
+                    if response.candidates and response.candidates[0].content.parts[0].inline_data:
+                        audio_data = response.candidates[0].content.parts[0].inline_data.data
+                        self.save_wave_file(temp_file, audio_data)
+                        success = True
+                    else:
+                        raise Exception("No audio data returned from Gemini")
+
+                except Exception as e:
+                    error_str = str(e)
+                    if "429" in error_str or "RESOURCE_EXHAUSTED" in error_str:
+                        wait_time = 60 # Default wait time
+                        logger.warning(f"触发速率限制 (429)，暂停 {wait_time} 秒后重试... ({retry_count+1}/{max_retries})")
+                        # Try to parse retry time from error message if possible, but 60s is safe
+                        await asyncio.sleep(wait_time) 
+                        retry_count += 1
+                    else:
+                        logger.error(f"语音生成失败 (片段 {i}): {e}")
+                        break # Non-retryable error
+            
+            if not success:
+                logger.warning(f"跳过片段 {i}: {sentence[:10]}...")
+                continue
+
             temp_files.append(temp_file)
             
             # 获取时长

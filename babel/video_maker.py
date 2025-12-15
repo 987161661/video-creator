@@ -10,6 +10,7 @@ from babel.modules.voice import Voiceover
 from babel.modules.visuals import Visuals
 from babel.modules.audio import BGMManager, SFXManager
 from babel.modules.thumbnail import ThumbnailGenerator
+from babel.modules.lyria import LyriaComposer
 
 load_dotenv()
 
@@ -20,6 +21,7 @@ class VideoMaker:
         self.bgm_manager = BGMManager()
         self.sfx_manager = SFXManager()
         self.thumbnail_generator = ThumbnailGenerator()
+        self.lyria_composer = LyriaComposer()
         
         # Font setup
         self.font_path = "C:/Windows/Fonts/msyhbd.ttc" 
@@ -145,8 +147,27 @@ class VideoMaker:
         # 4. Audio Mixing (Voice + BGM + SFX)
         final_audio = audio_clip
         
-        # BGM
-        bgm_clip = self.bgm_manager.get_bgm_clip(duration)
+        # BGM (Use Lyria if available, else fallback to BGMManager)
+        lyria_bgm_path = "assets/music/generated_lyria.wav"
+        
+        # Create prompt for Lyria based on keywords/style
+        lyria_prompt = f"background music, {style}, {keywords}"
+        generated_bgm = await self.lyria_composer.generate_music(lyria_prompt, lyria_bgm_path, duration_seconds=int(duration)+5)
+        
+        if generated_bgm and os.path.exists(generated_bgm):
+             try:
+                 bgm_clip = AudioFileClip(generated_bgm)
+                 # Loop if shorter (though we generated enough), trim if longer
+                 if bgm_clip.duration < duration:
+                     bgm_clip = afx.audio_loop(bgm_clip, duration=duration)
+                 bgm_clip = bgm_clip.subclipped(0, duration)
+                 bgm_clip = bgm_clip.with_volume_scaled(0.15) # Low volume for background
+             except Exception as e:
+                 logger.warning(f"Failed to load Lyria BGM: {e}")
+                 bgm_clip = self.bgm_manager.get_bgm_clip(duration)
+        else:
+             bgm_clip = self.bgm_manager.get_bgm_clip(duration)
+
         audio_layers = [audio_clip]
         if bgm_clip:
             audio_layers.append(bgm_clip)

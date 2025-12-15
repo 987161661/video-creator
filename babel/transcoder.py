@@ -64,6 +64,10 @@ class Transcoder:
         
         user_input = f"【原文标题】: {title}\n【原文内容】:\n{content}"
 
+        if "placeholder" in str(self.client.api_key):
+            logger.warning("⚠️ Using MOCK transcoding due to placeholder API key.")
+            return f"# Mock Article: {title}\n\n> This is a generated mock article because a valid API key was not provided.\n\n## Introduction\n\nToday we are discussing **{title}**. This is a fascinating topic that has caught the attention of many developers.\n\n## Deep Dive\n\nThe content provided discusses several key aspects of technology. It's important to understand the underlying principles.\n\n## Conclusion\n\nIn conclusion, {title} represents a significant step forward. Stay tuned for more updates!"
+
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
@@ -96,17 +100,29 @@ class Transcoder:
         4. **黄金前3秒**：开头第一句必须抓住注意力（制造焦虑、抛出重磅福利、或者提问）。
         5. **结构清晰**：痛点 -> 解决方案 -> 实际演示/效果 -> 结尾互动。
         6. **结尾引导**：引导点赞或评论（例如：“想知道怎么用的，评论区告诉我”）。
-        
+        7. **语音指导 (Speech Direction)**: 
+           - 为了让AI配音更自然，请在每一句或每一段情感变化时，加上语音指导前缀。
+           - 格式为：`Say [style]: [Text]`
+           - 可用的 style 包括：cheerfully (开心), seriously (严肃), excitedly (兴奋), calmly (冷静), mysteriously (神秘)。
+           - 例如：`Say excitedly: 家人们！今天发现了一个超级厉害的神器！`
+           - 确保每句话或每小段都有这样的前缀。
+
         【内容风格 - 小红书/抖音】:
         - 充满激情，语速适中。
         - 适当加入“家人们”、“神仙操作”、“绝绝子”等网络热词（但不要过分尴尬）。
         - 重点强调“省事”、“搞钱”、“提效”。
 
-        输出格式：
-        直接输出文案内容，不要包含“标题”、“场景一”等标记，直接就是配音要读的词。
+        输出格式示例：
+        Say excitedly: 家人们！今天这个神器真的绝绝子！
+        Say calmly: 以前我们处理视频都要花好几个小时。
+        Say cheerfully: 现在只要一键，全部搞定！
         """
 
         user_input = f"【原文标题】: {title}\n【原文内容】:\n{content}"
+
+        if "placeholder" in str(self.client.api_key):
+            logger.warning("⚠️ Using MOCK script due to placeholder API key.")
+            return f"Say excitedly: 家人们！今天发现了一个超级厉害的神器，名字叫 {title}。 Say cheerfully: 它真的太好用了，能帮你解决大问题！ Say calmly: 简单来说，它就是科技界的魔法棒。 Say excitedly: 我已经试过了，效果绝绝子！ Say mysteriously: 想知道更多细节吗？ Say cheerfully: 赶紧去试试吧，真的入股不亏！评论区告诉我你的想法哦！"
 
         try:
             response = self.client.chat.completions.create(
